@@ -1,9 +1,11 @@
-# Caller: lint commit subjects, PR title, and branch name on every pull request.
+# Caller: lint commit subjects, PR title, branch name, and AI attribution on every pull request.
 # Copy to .github/workflows/commit-lint.yaml. Permissions: contents: read. Secrets: none.
 name: Commit Lint
 
 on:
   pull_request:
+    # edited re-runs the check when the PR title or description changes.
+    types: [opened, edited, synchronize, reopened]
 
 permissions:
   contents: read
