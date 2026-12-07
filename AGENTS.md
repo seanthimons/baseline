@@ -210,7 +210,10 @@ feature branches from integration; open PRs against main. -->
   tasks.
 - Hard block: no agent, assistant, model, or AI source names anywhere in a
   commit message. No `Co-authored-by` or attribution trailers. If a branch
-  name or message references one, rename it to describe the work.
+  name or message references one, rename it to describe the work. The
+  baseline `commit-lint` check enforces this for branch names, AI
+  `Co-authored-by` trailers, and "Generated with" footers in commits and the
+  PR description.
 
 ### Releases
 

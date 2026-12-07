@@ -1,8 +1,12 @@
 # Reusable workflow: lint PR commit subjects and PR title (Conventional Commits)
 # and the head branch name (Conventional Branch, no agent/model tokens; main, master,
-# develop, and staging are allowed as is).
+# develop, and staging are allowed as is). Also rejects AI attribution in every PR
+# commit (merges included) and the PR description: AI Co-authored-by trailers,
+# "Generated with <AI tool>" or robot-emoji footers, and anthropic.com/openai.com
+# author or committer emails. Prose that merely names a tool passes.
 # Caller permissions: contents: read. Secrets: none.
-# Trigger from pull_request only. Example caller: templates/workflows/commit-lint.yaml
+# Trigger from pull_request only, with types including edited so description edits
+# re-run it. Example caller: templates/workflows/commit-lint.yaml
 name: Commit Lint
 
 on:
@@ -32,7 +36,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Lint commit subjects, PR title, and branch name
+      - name: Lint commit subjects, PR title, branch name, and AI attribution
         shell: bash
         env:
           TYPES: ${{ inputs.types }}
@@ -40,12 +44,22 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           subject_re="^(${TYPES})(\((${SCOPE_REGEX})\))?!?: .+"
           branch_re='^(feature|feat|bugfix|fix|hotfix|release|chore|ci|docs|refactor|test)/[a-z0-9._-]+$'
           trunk_re='^(main|master|develop|staging)$'
-          agent_re='(^|[/._-])(codex|claude|copilot|cursor|chatgpt|gpt|openai|anthropic|gemini|llama|mistral|grok|qwen|deepseek|llm|ai)([/._-]|$)'
+          ai_tokens='codex|claude|copilot|cursor|chatgpt|gpt|openai|anthropic|gemini|llama|mistral|grok|qwen|deepseek|llm'
+          agent_re="(^|[/._-])(${ai_tokens}|ai)([/._-]|$)"
+          # Attribution lines only, so prose naming a tool passes: an AI Co-authored-by trailer, a line
+          # starting "Generated with/by/using <AI tool>" (after any emoji or markdown; one extra word
+          # allowed, e.g. GitHub Copilot), or a line starting with the robot emoji.
+          ai_word="(${ai_tokens})([^[:alnum:]]|$)"
+          attr_re="^[[:space:]]*co-authored-by:(.*[^[:alnum:]])?${ai_word}"
+          attr_re+="|^[^[:alnum:]]*generated[[:space:]]+(with|by|using)[[:space:]]+([^[:space:]]+[[:space:]]+)?[^[:alnum:]]*${ai_word}"
+          attr_re+='|^[[:space:]]*🤖'
+          ai_email_re='@([a-z0-9-]+[.])*(anthropic|openai)[.]com$'
           is_bot() { [ "$1" = 'github-actions[bot]' ] || [ "$1" = 'dependabot[bot]' ]; }
           bad=()
 
@@ -53,10 +67,27 @@ jobs:
             grep -qE "$subject_re" <<<"$subject" || bad+=("commit ${sha:0:8}: ${subject}")
           done < <(git log --no-merges --format='%H%x09%s' "${BASE_SHA}..${HEAD_SHA}")
 
+          # AI attribution in every commit, merge commits included.
+          while read -r sha; do
+            while IFS= read -r line; do
+              bad+=("commit ${sha:0:8} AI attribution: ${line}")
+            done < <(git log -1 --format='%B' "$sha" | grep -aiE "$attr_re")
+            read -r author_email committer_email < <(git log -1 --format='%ae %ce' "$sha")
+            for email in "$author_email" "$committer_email"; do
+              if [[ "${email,,}" =~ $ai_email_re ]]; then
+                bad+=("commit ${sha:0:8} AI author/committer email: ${email}")
+              fi
+            done
+          done < <(git log --format='%H' "${BASE_SHA}..${HEAD_SHA}")
+
           grep -qE "$subject_re" <<<"$PR_TITLE" || bad+=("PR title: ${PR_TITLE}")
 
-          # Bot PRs (e.g. dependabot/github_actions/...) use their own branch scheme.
+          # Bot PRs (e.g. dependabot/github_actions/...) use their own branch scheme, and their
+          # descriptions quote upstream changelogs, which may carry other projects' attribution.
           if ! is_bot "$PR_AUTHOR"; then
+            while IFS= read -r line; do
+              bad+=("PR description AI attribution: ${line}")
+            done < <(tr -d '\r' <<<"$PR_BODY" | grep -aiE "$attr_re")
             if [[ ! "$GITHUB_HEAD_REF" =~ $trunk_re && ! "$GITHUB_HEAD_REF" =~ $branch_re ]]; then
               bad+=("branch name: ${GITHUB_HEAD_REF}")
             fi
@@ -66,7 +97,7 @@ jobs:
           fi
 
           if [ "${#bad[@]}" -gt 0 ]; then
-            echo "Conventional Commits / Conventional Branch violations:"
+            echo "Conventional Commits / Conventional Branch / AI attribution violations:"
             for item in "${bad[@]}"; do
               echo "::error::${item}"
             done
@@ -76,6 +107,8 @@ jobs:
             echo "  scope: ${SCOPE_REGEX}"
             echo "Branch: main|master|develop|staging, or <feature|feat|bugfix|fix|hotfix|release|chore|ci|docs|refactor|test>/<lowercase-words>"
             echo "  and no agent/model names (codex, claude, gpt, ai, ...) as words."
+            echo "Commits and PR description: no AI Co-authored-by trailers, no 'Generated with <AI tool>'"
+            echo "  or robot-emoji footers, and no anthropic.com or openai.com author/committer emails."
             exit 1
           fi
-          echo "All commit subjects, PR title, and branch name pass."
+          echo "All commit subjects, PR title, branch name, and AI attribution checks pass."
