@@ -210,6 +210,7 @@ with tempfile.TemporaryDirectory() as tmp:
 print('Release ref and credential regression checks passed')
 
 # Repository defaults must reach every R setup and renv restore on every OS.
+dependency_profiles = set()
 for path in [*Path('.github/workflows').glob('*.yaml'), Path('.github/actions/r-setup/action.yaml')]:
     config = yaml.safe_load(path.read_text())
     jobs = config.get('jobs', {'composite': {'steps': config.get('runs', {}).get('steps', [])}})
@@ -223,8 +224,30 @@ for path in [*Path('.github/workflows').glob('*.yaml'), Path('.github/actions/r-
             if uses.startswith('r-lib/actions/setup-renv@'):
                 env = {**job.get('env', {}), **step.get('env', {})}
                 assert env['RENV_CONFIG_PAK_ENABLED'] == 'true', path
+            if uses.startswith('r-lib/actions/setup-r-dependencies@'):
+                if 'jobs' in config:
+                    assert job['env']['R_PROFILE_USER'] == '/dev/null', path
+                    assert str(job['env']['RENV_CONFIG_AUTOLOADER_ENABLED']).lower() == 'false', path
+                env = {**job.get('env', {}), **step.get('env', {})}
+                assert str(env['RENV_CONFIG_AUTOLOADER_ENABLED']).lower() == 'false', path
+                dependency_profiles.add(env['R_PROFILE_USER'])
 assert next(s for s in check['jobs']['r-cmd-check']['steps']
             if s['name'] == 'Disable parallel tests on Windows')['shell'] == 'bash'
+
+# Start R as setup-r-dependencies does, with a competing project profile.
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp)
+    project = home / 'project'
+    project.mkdir()
+    (home / '.Rprofile').write_text('options(repos = c(RSPM = "https://example.org/binary"))\n')
+    (project / '.Rprofile').write_text('stop("project profile ran")\n')
+    script = project / 'check.R'
+    script.write_text('stopifnot(identical(getOption("repos")[["RSPM"]], "https://example.org/binary"))\n')
+    assert dependency_profiles
+    for profile in dependency_profiles:
+        env = dict(os.environ, HOME=tmp, R_USER=tmp, R_PROFILE_USER=profile)
+        result = run(['Rscript', str(script)], cwd=project, env=env)
+        assert result.returncode == 0, (profile, result.stdout, result.stderr)
 
 # Source the actual copied profile, preserving an additional repository.
 with tempfile.TemporaryDirectory() as tmp:

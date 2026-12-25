@@ -4,7 +4,9 @@ Every workflow here except the `self-*.yaml` ones is a reusable workflow (`on: w
 
 All callees declare top-level `permissions: contents: read` and set `timeout-minutes` on every job. A callee cannot hold more permissions than the calling job grants, so the "Caller permissions" below go on the caller's job, not its top level. Secrets are passed explicitly by name; never use `secrets: inherit`.
 
-R package and test jobs set `R_PROFILE_USER=/dev/null` and `RENV_CONFIG_AUTOLOADER_ENABLED=false` at job level. This keeps a repo's `.Rprofile` (for example one that runs `source("renv/activate.R")`) from replacing the library that setup installed. Callee concurrency is limited to the jobs that need serialization: Pages deploys (group `pages`), releases (group `release`), and rolling prereleases (one group per tag), all with `cancel-in-progress: false`.
+R package and test jobs set `R_PROFILE_USER=/dev/null` and `RENV_CONFIG_AUTOLOADER_ENABLED=false` at job level. During `setup-r-dependencies` only, the package workflows and the R setup composite set `R_PROFILE_USER=~/.Rprofile`. This selects setup-r's repositories for pak even when the checkout has its own `.Rprofile`. The project profile stays out of the session and renv autoloading stays disabled.
+
+Callee concurrency is limited to the jobs that need serialization: Pages deploys (group `pages`), releases (group `release`), and rolling prereleases (one group per tag), all with `cancel-in-progress: false`.
 
 ## `r-cmd-check.yaml`
 
