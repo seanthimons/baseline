@@ -187,7 +187,7 @@ Deploy jobs are skipped on `pull_request` events. The build still runs as a PR c
 - `timeout-minutes` on every job.
 - No concurrency in callees (callers own it), except release (group `release`, no cancel) and Pages deploys (group `pages`, no cancel).
 - No `${{ inputs.* }}` or `${{ github.event.* }}` in `run:` scripts. Values pass through `env:`.
-- R package and test jobs set `R_PROFILE_USER=/dev/null` and `RENV_CONFIG_AUTOLOADER_ENABLED=false`, so a repo's `.Rprofile` cannot activate renv over the installed library.
+- R package and test jobs disable renv autoloading and set `R_PROFILE_USER=/dev/null` by default. Only `setup-r-dependencies` selects `~/.Rprofile` so pak sees setup-r's binary repositories and skips the project's `.Rprofile`.
 - `lint-workflows.yaml` (actionlint and zizmor) enforces these rules. `self-lint.yaml` runs it on this repo.
 
 ## R repositories and cross-platform installs
