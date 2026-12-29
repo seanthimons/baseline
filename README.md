@@ -152,9 +152,15 @@ Config files:
 
 Pin-bump PRs only update callers a repo already has, so each R repo adopts this once, in one PR:
 
-1. Copy `templates/config/air.toml` if the repo has none, then run `air format .` and `jarl check . --fix`. Fix the remaining jarl findings by hand, or list rules that are not clean yet under `[lint] ignore = [...]` in `jarl.toml` and remove them as they are fixed.
+1. Copy `templates/config/air.toml` if the repo has none. Then run `air format .`, then `jarl check . --fix --allow-dirty`, then `air format .` again. jarl refuses to fix a dirty tree without `--allow-dirty`, and its fixes can leave lines that air reformats. Fix the remaining jarl findings by hand, or list rules that are not clean yet under `[lint] ignore = [...]` in `jarl.toml` and remove them as they are fixed.
+   - Read every jarl fix. The `coalesce` fix rewrites the body of a local `` `%||%` <- function(x, y) if (is.null(x)) y else x `` helper to `x %||% y`, so the helper calls itself forever. Delete such helpers when the package requires R >= 4.4, which is when base R added `%||%`. Otherwise list the file under `[lint] exclude` in `jarl.toml`.
+   - Exclude files that must not be reformatted: data written by `dput()`, templates copied verbatim into other packages (a template may target an older R than the repo itself), and generated code. List them under `[format] exclude` in `air.toml` and `[lint] exclude` in `jarl.toml`. Directory patterns such as `"inst/templates/"` work.
+   - Do not adopt in a repo whose R code specmill generates until specmill emits air-clean output (seanthimons/specmill#393). specmill records a hash of each generated file's exact text, so a file air reformats is treated as hand-edited and is never regenerated.
 2. Copy the caller from `templates/workflows/r-format-lint.yaml` and the new `templates/config/.pre-commit-config.yaml` (then `pre-commit install` in each clone). Add the hooks in this PR, never before: a hook added before the cleanup reformats the whole of every file a commit touches.
+   - In an R package, add `^air\.toml$`, `^jarl\.toml$`, `^\.pre-commit-config\.yaml$` and `^\.git-blame-ignore-revs$` to `.Rbuildignore` where missing, or `R CMD check` notes the new top-level files.
+   - Run `git status --ignored` before committing. A `.gitignore` that ignores dotfiles (`/.*` or `/.*/`) silently drops `.pre-commit-config.yaml`, `.git-blame-ignore-revs` or `.github/`. Add `!` rules for them instead of relying on `git add -f`.
 3. List the cleanup commit's SHA in `.git-blame-ignore-revs` (a second commit in the same PR), so `git blame` and GitHub's blame view skip it. Merge the PR with a merge commit: squash and rebase merges both rewrite the SHA.
+   - If a release workflow runs on push to `main`, edit the merge commit message to include `[skip ci]`. Otherwise the formatting merge cuts a patch release. `[skip ci]` skips every push-triggered workflow on that commit, including R CMD check, so the PR's checks are the last run before the next push.
 4. Require `R format and lint / air + jarl` in the branch ruleset.
 
 After this, agents' edits stay small: the pre-commit hook formats what they stage, and the check catches commits that skipped it. `r-renv-tests.yaml`'s `air-format-check` input does the same air check and stays for existing callers; a repo with this caller can turn it off.

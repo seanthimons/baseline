@@ -97,21 +97,21 @@ Lint findings (#20): small repos (serapeum, envharmonizer-build, envharmonizer) 
 
 ## Phase 6: air and jarl enforcement
 
-Each R repo adopts `r-format-lint.yaml` in one PR after the baseline release that ships it, following the README's "Formatting and linting" steps: cleanup (`air format .`, `jarl check . --fix`, hand fixes or a `jarl.toml` ignore list), the caller, the new `.pre-commit-config.yaml`, the cleanup SHA in `.git-blame-ignore-revs`, a merge-commit merge, then the required check. Repin the template stub first.
+Each R repo adopts `r-format-lint.yaml` in one PR after the baseline release that ships it, following the README's "Formatting and linting" steps: cleanup (`air format .`, `jarl check . --fix --allow-dirty`, `air format .` again, hand fixes or a `jarl.toml` ignore list), the caller, the new `.pre-commit-config.yaml`, the cleanup SHA in `.git-blame-ignore-revs`, a merge-commit merge (with `[skip ci]` where releases run on push), then the required check. Repin the template stub first.
 
-- [ ] boosterpak
-- [ ] chorus
-- [ ] ComptoxR
-- [ ] concert
-- [ ] envharmonizer
-- [ ] envharmonizer-build
-- [ ] epaechoverse
-- [ ] scifindeR
-- [ ] seanthimons.github.io
-- [ ] serapeum
-- [ ] singlehit
-- [ ] specmill (pre-pin estimate, measured with air 0.11.0 and jarl 0.6.0: air reformats 84 files; jarl reports 176 findings, 47 fixable, 66 of them `internal_function`, mostly in tests)
-- [ ] treatment
+- [ ] boosterpak (seanthimons/boosterpak#59)
+- [ ] chorus (seanthimons/chorus#96)
+- [ ] ComptoxR (seanthimons/ComptoxR#425, blocked by seanthimons/specmill#393)
+- [ ] concert (seanthimons/concert#228)
+- [ ] envharmonizer (seanthimons/envharmonizer#9)
+- [ ] envharmonizer-build (seanthimons/envharmonizer-build#88)
+- [ ] epaechoverse (seanthimons/epaechoverse#14, blocked by seanthimons/specmill#393)
+- [ ] scifindeR (seanthimons/scifindeR#9, blocked by seanthimons/specmill#393)
+- [ ] seanthimons.github.io (seanthimons/seanthimons.github.io#78)
+- [ ] serapeum (seanthimons/serapeum#295)
+- [ ] singlehit (seanthimons/singlehit#62)
+- [ ] specmill (seanthimons/specmill#388; `inst/templates/` excluded)
+- [ ] treatment (seanthimons/treatment#147)
 
 ## Ongoing
 
