@@ -1,0 +1,55 @@
+# Reusable workflow: turn on auto-merge for a Dependabot PR whose highest update is a minor or
+# patch version, and turn it off again when the PR grows a major (or unknown) update. GitHub
+# merges only after the required checks pass, so this does nothing until the base branch's
+# ruleset has a required-status-checks rule; without one it leaves a notice and exits.
+# Repo setting "Allow auto-merge" must be on, or the merge step fails.
+# Auto-merge is turned on with GITHUB_TOKEN, so the merge push starts no workflows: push-triggered
+# runs on main (releases, deploys, R CMD check on main) wait for the next human merge.
+# Caller permissions: contents: write and pull-requests: write on the calling job.
+# Secrets: none. Example caller: templates/workflows/dependabot-automerge.yaml
+name: Dependabot auto-merge
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  automerge:
+    name: Auto-merge minor and patch updates
+    # Checks the PR author, not github.actor: a human re-running a job leaves the author unchanged.
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Read Dependabot metadata
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Enable or disable auto-merge
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+        run: |
+          set -euo pipefail
+          case $UPDATE_TYPE in
+            version-update:semver-minor | version-update:semver-patch) ;;
+            *)
+              echo "::notice::Highest update is '${UPDATE_TYPE}'; review it by hand"
+              gh pr merge --disable-auto "$PR_URL" 2>/dev/null || true
+              exit 0 ;;
+          esac
+          required=$(gh api "repos/${GITHUB_REPOSITORY}/rules/branches/${BASE}" \
+            --jq '[.[] | select(.type == "required_status_checks")] | length')
+          if [ "$required" = 0 ]; then
+            echo "::notice::${BASE} has no required status checks; not enabling auto-merge"
+            exit 0
+          fi
+          gh pr merge --auto --squash "$PR_URL"
