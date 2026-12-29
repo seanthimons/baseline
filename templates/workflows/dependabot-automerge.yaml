@@ -1,4 +1,4 @@
-# Copy to .github/workflows/dependabot-automerge.yaml. Needs baseline newer than v2.3.0: repin
+# Copy to .github/workflows/dependabot-automerge.yaml. Needs baseline v2.4.0 or newer: repin
 # this line to the release that ships dependabot-automerge.yaml.
 # Before it merges anything: turn on Settings > General > "Allow auto-merge", and add a
 # required-status-checks rule to the default branch's ruleset. Pick checks that run on every PR

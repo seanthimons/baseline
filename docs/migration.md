@@ -95,6 +95,24 @@ Lint findings (#20): small repos (serapeum, envharmonizer-build, envharmonizer) 
 - [ ] **ComptoxR -> concert, chorus**: set `DISPATCH_PAT` (Contents read/write on concert and chorus) and `DOWNSTREAM_REPOS` on ComptoxR, and add a `notify` job to ComptoxR's `release.yaml` (event `comptoxr-release`; concert already listens for it). Replace concert's `track-comptoxr-release.yaml` with the `description-remote` caller, and copy it to chorus.
 - [ ] **specmill -> ComptoxR**: same pattern with its own event type, once its release caller carries the notify job.
 
+## Phase 6: air and jarl enforcement
+
+Each R repo adopts `r-format-lint.yaml` in one PR after the baseline release that ships it, following the README's "Formatting and linting" steps: cleanup (`air format .`, `jarl check . --fix`, hand fixes or a `jarl.toml` ignore list), the caller, the new `.pre-commit-config.yaml`, the cleanup SHA in `.git-blame-ignore-revs`, a merge-commit merge, then the required check. Repin the template stub first.
+
+- [ ] boosterpak
+- [ ] chorus
+- [ ] ComptoxR
+- [ ] concert
+- [ ] envharmonizer
+- [ ] envharmonizer-build
+- [ ] epaechoverse
+- [ ] scifindeR
+- [ ] seanthimons.github.io
+- [ ] serapeum
+- [ ] singlehit
+- [ ] specmill (pre-pin estimate, measured with air 0.11.0 and jarl 0.6.0: air reformats 84 files; jarl reports 176 findings, 47 fixable, 66 of them `internal_function`, mostly in tests)
+- [ ] treatment
+
 ## Ongoing
 
 - Callers pin baseline by full SHA with a `# vX.Y.Z` comment. Dependabot proposes the bumps.

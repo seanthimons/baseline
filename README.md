@@ -117,7 +117,8 @@ Use a long-lived `staging` branch to batch feature PRs, so the expensive checks 
 | `gitleaks.yaml` | yes | yes | yes | yes | yes |
 | `lint-workflows.yaml` | yes | yes | yes | yes | yes |
 | `add-to-project.yaml` (baseline v2.3.0 or newer) | optional | optional | optional | optional | optional |
-| `dependabot-automerge.yaml` (baseline newer than v2.3.0) | optional | optional | optional | optional | optional |
+| `dependabot-automerge.yaml` (baseline v2.4.0 or newer) | optional | optional | optional | optional | optional |
+| `r-format-lint.yaml` (baseline v2.5.0 or newer) | yes | yes | if it has R code | | |
 | `r-cmd-check.yaml` | yes | | | | |
 | `test-coverage.yaml` | optional | | | | |
 | `build-package.yaml` | yes | | | | |
@@ -140,10 +141,23 @@ Config files:
 | `.github/dependabot.yml` | every repo (add `npm` and `cargo` entries locally where needed). Keep the template's `cooldown` block on every update entry: an older config without it fails `lint-workflows` (zizmor `dependabot-cooldown`, medium) on every PR that touches `.github/`, including Dependabot's own. |
 | `.gitattributes` | every repo |
 | `.gitleaks.toml` | every repo; each repo keeps its own allowlist entries |
-| `.pre-commit-config.yaml` | every repo: a gitleaks hook that scans staged changes before each commit. It is inactive until `pre-commit install` runs in each clone. Refresh the pin with `pre-commit autoupdate --freeze`. `git commit --no-verify` skips it, so the gitleaks workflow stays the backstop. |
+| `.pre-commit-config.yaml` | every repo: a gitleaks hook that scans staged changes before each commit, plus air and jarl hooks that only touch R, Rmd and qmd files (R repos add the new version in their format cleanup PR; see [Formatting and linting](#formatting-and-linting)). It is inactive until `pre-commit install` runs in each clone. Refresh the pin with `pre-commit autoupdate --freeze`. `git commit --no-verify` skips it, so the gitleaks workflow stays the backstop. |
 | `air.toml` | R repos. baseline's template is canonical, and `boosterpak::init()` writes an identical default (plus an ownership marker line) when its setting asks for one and no `air.toml` exists, so the two must stay the same: a PR that changes this template says that boosterpak's default needs the same change. Neither tool overwrites an existing file automatically. |
 | `.Rprofile` | R repos: merge P3M and renv/pak defaults into the existing profile |
 | `codecov.yml` | repos that enable Codecov in `test-coverage.yaml` |
+
+## Formatting and linting
+
+`r-format-lint.yaml` runs `air format --check .` and `jarl check` in one job of about 20 seconds. It has no path filter and no `pull_request` branch filter, so it can be a required check; unlike the expensive R checks, it also runs on feature PRs into `staging`, on purpose. The tool versions are inputs whose defaults match the air and jarl hooks in `templates/config/.pre-commit-config.yaml`; a version bump ships in its own release, because it can fail every repo's check at once.
+
+Pin-bump PRs only update callers a repo already has, so each R repo adopts this once, in one PR:
+
+1. Copy `templates/config/air.toml` if the repo has none, then run `air format .` and `jarl check . --fix`. Fix the remaining jarl findings by hand, or list rules that are not clean yet under `[lint] ignore = [...]` in `jarl.toml` and remove them as they are fixed.
+2. Copy the caller from `templates/workflows/r-format-lint.yaml` and the new `templates/config/.pre-commit-config.yaml` (then `pre-commit install` in each clone). Add the hooks in this PR, never before: a hook added before the cleanup reformats the whole of every file a commit touches.
+3. List the cleanup commit's SHA in `.git-blame-ignore-revs` (a second commit in the same PR), so `git blame` and GitHub's blame view skip it. Merge the PR with a merge commit: squash and rebase merges both rewrite the SHA.
+4. Require `R format and lint / air + jarl` in the branch ruleset.
+
+After this, agents' edits stay small: the pre-commit hook formats what they stage, and the check catches commits that skipped it. `r-renv-tests.yaml`'s `air-format-check` input does the same air check and stays for existing callers; a repo with this caller can turn it off.
 
 ## Required secrets
 

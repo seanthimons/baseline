@@ -68,6 +68,10 @@ Renders a Quarto project and deploys it to GitHub Pages. The build runs on pull 
 
 Runs testthat for R projects that are not packages, against the environment in `renv.lock`. R is installed with `r-version: renv` and packages with `setup-renv`. Inputs: `os` (default `ubuntu-latest`), `test-dir` (default `tests/testthat`), `test-filter` (optional; concert's locked lane passes `review|modules-render`), `air-format-check` (bool; runs `air format --check .` once), `shiny-smoke` (bool; starts the app in the background, waits for `Listening on`, then stops it), and `shiny-run-command` (R expression that starts the app; default `shiny::runApp(port=3838, launch.browser=FALSE)`). Secrets: none. Caller permissions: `contents: read`. Timeout is 45 minutes, which guards against hung renv restores on Windows. See file header for the authoritative input list.
 
+## `r-format-lint.yaml`
+
+Checks R formatting with `air format --check .` and lints with jarl through `etiennebacher/setup-jarl`, which runs `jarl check --output-format github` and annotates the PR. The jarl step runs even when air fails. Repo-local `air.toml` and `jarl.toml` apply. Inputs: `air-version` (default `0.13.0`) and `jarl-version` (default `0.7.1`); the defaults must equal the frozen revs of the air and jarl hooks in `templates/config/.pre-commit-config.yaml` (the tests check it). Secrets: none. Caller permissions: `contents: read`. One ubuntu job, timeout 5 minutes. Needs baseline v2.5.0 or newer. Adoption steps are in the README, "Formatting and linting". See file header for the authoritative input list.
+
 ## `lint-workflows.yaml`
 
 Runs actionlint and zizmor over the caller's `.github/workflows/`. zizmor flags `${{ inputs.* }}` or `${{ github.event.* }}` interpolated into `run:` scripts, missing permissions, and unpinned actions. Inputs: none. Secrets: none. Caller permissions: `contents: read`. Trigger it on changes to `.github/**`. See file header for the authoritative input list.
