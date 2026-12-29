@@ -11,6 +11,9 @@
 # Secret BUMP_PAT: fine-grained PAT on this repo with Contents and Pull requests
 # read/write (plus Workflows read/write for workflow-sha); read access to the upstream
 # if it is private. Example caller: templates/workflows/track-release-pr.yaml
+# auto-merge: true turns on GitHub auto-merge (squash) for non-major bumps, and turns it off when a
+# major release replaces the bump. It is skipped with a notice while the base branch has no
+# required status checks. Needs repo setting "Allow auto-merge" on.
 name: Track release PR
 
 on:
@@ -28,6 +31,10 @@ on:
         description: Branch to update; the PR targets it
         type: string
         default: main
+      auto-merge:
+        description: Auto-merge non-major bumps once required checks pass
+        type: boolean
+        default: false
     secrets:
       BUMP_PAT:
         required: true
@@ -132,6 +139,7 @@ jobs:
           BASE: ${{ inputs.base }}
           TAG: ${{ steps.bump.outputs.tag }}
           CURRENT: ${{ steps.bump.outputs.current }}
+          AUTO_MERGE: ${{ inputs.auto-merge }}
         run: |
           set -euo pipefail
           name=${UPSTREAM#*/}
@@ -183,12 +191,17 @@ jobs:
             git push --force-with-lease="refs/heads/${branch}:${expected}" origin "HEAD:refs/heads/${branch}"
           fi
 
+          major=false
+          if [ -n "$CURRENT" ] && [ "$(sed -E 's/^v?([0-9]+).*/\1/' <<<"$TAG")" != "$(sed -E 's/^v?([0-9]+).*/\1/' <<<"$CURRENT")" ]; then
+            major=true
+          fi
+
           # shellcheck disable=SC2016 # backticks are Markdown, not command substitution
           {
             printf 'Automated by `track-release-pr`.\n\n'
             printf '%s published **%s** ([release notes](https://github.com/%s/releases/tag/%s)); this repo was on `%s`.\n' \
               "$UPSTREAM" "$TAG" "$UPSTREAM" "$TAG" "$CURRENT"
-            if [ -n "$CURRENT" ] && [ "$(sed -E 's/^v?([0-9]+).*/\1/' <<<"$TAG")" != "$(sed -E 's/^v?([0-9]+).*/\1/' <<<"$CURRENT")" ]; then
+            if [ "$major" = true ]; then
               printf '\n**Major version change:** read the release notes before merging.\n'
             fi
             printf '\nReview the checks, then merge to adopt.\n'
@@ -197,7 +210,23 @@ jobs:
           existing=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --base "$BASE" --state open --json number --jq '.[0].number // empty')
           if [ -n "$existing" ]; then
             gh pr edit "$existing" --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/bump-pr.md"
+            pr=$existing
           else
-            gh pr create --repo "$GITHUB_REPOSITORY" --base "$BASE" --head "$branch" \
-              --title "$title" --body-file "$RUNNER_TEMP/bump-pr.md"
+            pr=$(gh pr create --repo "$GITHUB_REPOSITORY" --base "$BASE" --head "$branch" \
+              --title "$title" --body-file "$RUNNER_TEMP/bump-pr.md")
           fi
+
+          [ "$AUTO_MERGE" = true ] || exit 0
+          # A major release can replace a bump that already has auto-merge on; turn it off. An
+          # unknown current version (a pin without a tag comment) is treated the same way.
+          if [ "$major" = true ] || [ -z "$CURRENT" ]; then
+            gh pr merge --disable-auto "$pr" --repo "$GITHUB_REPOSITORY" 2>/dev/null || true
+            exit 0
+          fi
+          required=$(gh api "repos/${GITHUB_REPOSITORY}/rules/branches/${BASE}" \
+            --jq '[.[] | select(.type == "required_status_checks")] | length')
+          if [ "$required" = 0 ]; then
+            echo "::notice::${BASE} has no required status checks; not enabling auto-merge"
+            exit 0
+          fi
+          gh pr merge --auto --squash "$pr" --repo "$GITHUB_REPOSITORY"

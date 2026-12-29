@@ -1,0 +1,16 @@
+# Auto-merge this repository's own minor and patch Dependabot PRs with the shared workflow.
+name: Self Dependabot auto-merge
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  automerge:
+    name: Dependabot auto-merge
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/dependabot-automerge.yaml

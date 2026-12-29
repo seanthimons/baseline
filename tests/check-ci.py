@@ -524,7 +524,9 @@ case "$*" in
   "pr list"*)
     case "$*" in *"--state all"*) echo "$MOCK_PR_SAME" ;; *) echo "$MOCK_PR_OPEN" ;; esac
     exit 0 ;;
-  "pr create"* | "pr edit"*) printf '%s\\n' "$*" >> "$MOCK_PR_CALLS"; exit 0 ;;
+  "pr create"*) printf '%s\\n' "$*" >> "$MOCK_PR_CALLS"; echo "https://github.com/test/example/pull/8"; exit 0 ;;
+  "pr edit"* | "pr merge"*) printf '%s\\n' "$*" >> "$MOCK_PR_CALLS"; exit 0 ;;
+  "api repos/test/example/rules/branches/main"*) echo "$MOCK_REQUIRED"; exit 0 ;;
 esac
 exit 1
 ''')
@@ -547,15 +549,16 @@ exit 1
     calls = root / 'pr-calls'
     branch = 'chore/bump-comptoxr'
 
-    def pr_run(tag, pr_open='', pr_same=''):
+    def pr_run(tag, pr_open='', pr_same='', auto_merge='false', required='1', current='v1.2.0'):
         work = root / f'work-{len(list(root.glob("work-*")))}'
         git(root, 'clone', '-q', '--depth', '1', f'file://{bare}', str(work))  # as actions/checkout does
         git(work, 'config', 'user.email', 't@e.org')
         git(work, 'config', 'user.name', 'T')
         (work / 'DESCRIPTION').write_text(desc_text.replace('v1.2.0', tag))
         e = dict(os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}', GH_TOKEN='x', UPSTREAM='seanthimons/ComptoxR',
-                 PIN_TYPE='description-remote', BASE='main', TAG=tag, CURRENT='v1.2.0', RUNNER_TEMP=str(work),
-                 GITHUB_REPOSITORY='test/example', MOCK_PR_CALLS=str(calls), MOCK_PR_OPEN=pr_open, MOCK_PR_SAME=pr_same)
+                 PIN_TYPE='description-remote', BASE='main', TAG=tag, CURRENT=current, RUNNER_TEMP=str(work),
+                 GITHUB_REPOSITORY='test/example', MOCK_PR_CALLS=str(calls), MOCK_PR_OPEN=pr_open, MOCK_PR_SAME=pr_same,
+                 AUTO_MERGE=auto_merge, MOCK_REQUIRED=required)
         result = run(['bash', '-eu', '-o', 'pipefail', '-c', pr_step['run']], cwd=work, env=e)
         assert result.returncode == 0, result.stderr
         return work
@@ -601,4 +604,59 @@ exit 1
     git(bare, 'update-ref', '-d', f'refs/heads/{branch}')       # branch deleted after closing the PR
     pr_run('v1.5.0', pr_same='9')
     assert remote_tip() is None and not calls.exists()
+
+    # auto-merge: on for non-major bumps once required checks exist, off when a major replaces the bump.
+    pr_run('v1.6.0', auto_merge='true')
+    lines = calls.read_text().splitlines()
+    assert lines[0].startswith('pr create'), lines
+    assert lines[1] == 'pr merge --auto --squash https://github.com/test/example/pull/8 --repo test/example', lines
+    calls.unlink()
+    pr_run('v1.7.0', pr_open='7', auto_merge='true', required='0')  # no required checks: no merge call
+    assert last_call().startswith('pr edit 7')
+    calls.unlink()
+    pr_run('v2.0.0', pr_open='7', auto_merge='true')                # major: turn auto-merge off
+    assert last_call() == 'pr merge --disable-auto 7 --repo test/example'
+    calls.unlink()
+    pr_run('v2.0.1', pr_open='7', auto_merge='true', current='')   # unknown current version: stays manual
+    assert last_call() == 'pr merge --disable-auto 7 --repo test/example'
+    calls.unlink()
+    pr_run('v2.1.0', pr_open='7', current='v2.0.0')                 # input off: no merge call
+    assert last_call().startswith('pr edit 7')
+    calls.unlink()
+
+# Dependabot auto-merge: only minor and patch updates, and only once required checks exist.
+automerge = yaml.safe_load(Path('.github/workflows/dependabot-automerge.yaml').read_text())
+assert automerge['permissions'] == {'contents': 'read'}
+am_job = automerge['jobs']['automerge']
+assert am_job['timeout-minutes'] and am_job['permissions'] == {'contents': 'write', 'pull-requests': 'write'}
+assert am_job['if'] == "github.event.pull_request.user.login == 'dependabot[bot]'"
+am_script = am_job['steps'][-1]['run']
+assert '${{' not in am_script
+for caller in ('templates/workflows/dependabot-automerge.yaml', '.github/workflows/self-dependabot-automerge.yaml'):
+    assert yaml.safe_load(Path(caller).read_text())['jobs']['automerge']['permissions'] == am_job['permissions'], caller
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    (root / 'gh').write_text('#!/bin/sh\n'
+                             'case "$*" in\n'
+                             '  "api repos/test/example/rules/branches/main"*) echo "$MOCK_REQUIRED"; exit 0 ;;\n'
+                             '  "pr merge"*) printf \'%s\\n\' "$*" >> "$MOCK_CALLS"; exit 0 ;;\n'
+                             'esac\n'
+                             'exit 1\n')
+    (root / 'gh').chmod(0o755)
+    calls = root / 'calls'
+    for update_type, required, expected in [
+        ('version-update:semver-patch', '1', 'pr merge --auto --squash https://x/pull/1'),
+        ('version-update:semver-minor', '1', 'pr merge --auto --squash https://x/pull/1'),
+        ('version-update:semver-minor', '0', None),
+        ('version-update:semver-major', '1', 'pr merge --disable-auto https://x/pull/1'),
+        ('', '1', 'pr merge --disable-auto https://x/pull/1'),
+    ]:
+        e = dict(os.environ, PATH=f'{root}:{os.environ["PATH"]}', GH_TOKEN='x', PR_URL='https://x/pull/1', BASE='main',
+                 UPDATE_TYPE=update_type, GITHUB_REPOSITORY='test/example', MOCK_REQUIRED=required, MOCK_CALLS=str(calls))
+        result = run(['bash', '-eu', '-o', 'pipefail', '-c', am_script], env=e)
+        assert result.returncode == 0, (update_type, result.stderr)
+        got = calls.read_text().strip() if calls.exists() else None
+        assert got == expected, (update_type, required, got)
+        if calls.exists():
+            calls.unlink()
 print('Release propagation checks passed')

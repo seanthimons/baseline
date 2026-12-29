@@ -117,6 +117,7 @@ Use a long-lived `staging` branch to batch feature PRs, so the expensive checks 
 | `gitleaks.yaml` | yes | yes | yes | yes | yes |
 | `lint-workflows.yaml` | yes | yes | yes | yes | yes |
 | `add-to-project.yaml` (baseline v2.3.0 or newer) | optional | optional | optional | optional | optional |
+| `dependabot-automerge.yaml` (baseline newer than v2.3.0) | optional | optional | optional | optional | optional |
 | `r-cmd-check.yaml` | yes | | | | |
 | `test-coverage.yaml` | optional | | | | |
 | `build-package.yaml` | yes | | | | |
@@ -172,6 +173,8 @@ When a repo publishes a release, repos that depend on it get a PR immediately in
 
 1. The upstream's release workflow ends with a `notify` job calling `notify-downstream.yaml`, which sends a `repository_dispatch` event (for example `comptoxr-release`) to each listed repo. Copy `templates/workflows/release-r-package-pr-notify.yaml`, or add the same job to an existing release workflow, after the release is published. Set the repository variable `DOWNSTREAM_REPOS` and the secret `DISPATCH_PAT`.
 2. Each downstream repo has a `track-release-pr.yaml` caller (template in `templates/workflows/`) listening for that event. It reads the upstream's latest release, rewrites the pin, and opens one PR on a fixed branch `chore/bump-<repo>` (lowercased repo name). A newer release updates that PR in place. It never moves a pin to a lower version. `pin-type: description-remote` rewrites `Remotes: owner/repo@tag` in `DESCRIPTION`; `pin-type: workflow-sha` rewrites `uses: owner/repo/...@<sha>` pins under `.github/` and sets the `# vX.Y.Z` comment. Set the secret `BUMP_PAT`.
+
+Set `auto-merge: true` in the receiver caller to merge non-major bumps without a click once the required checks pass; see `track-release-pr.yaml` in `.github/workflows/README.md` for the preconditions.
 
 The event carries no data the receiver trusts: the tag always comes from the upstream's API, so a stray or late dispatch only triggers a re-check. Keep a weekly schedule in the receiver caller as a backstop for a missed event. Repository names containing a word such as `ai` fail the commit-lint branch rule because the branch includes the name.
 
