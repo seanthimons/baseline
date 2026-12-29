@@ -1,6 +1,6 @@
 # Caller: check air formatting and lint with jarl on every pull request and push to the default branch.
 # Copy to .github/workflows/r-format-lint.yaml. Permissions: contents: read. Secrets: none.
-# Needs baseline v2.5.0 or newer: repin to the first release that ships r-format-lint.yaml.
+# Needs baseline v2.5.0 or newer.
 # Adopt it in the same PR as the one-time cleanup (see "Formatting and linting" in baseline's README),
 # then require "R format and lint / air + jarl". No path filter, so the required check always reports.
 name: R format and lint
@@ -20,4 +20,4 @@ concurrency:
 jobs:
   format-lint:
     name: R format and lint
-    uses: seanthimons/baseline/.github/workflows/r-format-lint.yaml@6390d0d0d52ab8eba81d81ce75215c6dd2ab377d # v2.3.0
+    uses: seanthimons/baseline/.github/workflows/r-format-lint.yaml@3ff5c70279f8801422b6ad298b0e500e7e9f0ffd # v2.5.0
