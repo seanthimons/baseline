@@ -1,0 +1,51 @@
+# Check R formatting with air and lint with jarl. One fast ubuntu job with no path filter,
+# so it can be a required check. Repo-local air.toml and jarl.toml apply.
+# Caller permissions: contents: read.
+# Secrets: none.
+# Example caller: templates/workflows/r-format-lint.yaml
+name: R format and lint
+
+on:
+  workflow_call:
+    inputs:
+      # A new air or jarl release can change formatting or add rules and fail every caller's
+      # required check at once. Bump these in their own release with a note, and bump the
+      # matching frozen revs in templates/config/.pre-commit-config.yaml (tests enforce it).
+      air-version:
+        description: air version to install.
+        type: string
+        default: '0.13.0'
+      jarl-version:
+        description: jarl version to install.
+        type: string
+        default: '0.7.1'
+
+permissions:
+  contents: read
+
+jobs:
+  format-lint:
+    name: air + jarl
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up air
+        uses: posit-dev/setup-air@482cb5912394878ab5a63b75db0f9d19cc6df5ba # v1.0.3
+        with:
+          version: ${{ inputs.air-version }}
+
+      - name: Check air formatting
+        run: air format --check .
+
+      # setup-jarl runs `jarl check --output-format github` itself, which annotates the PR.
+      # It runs even when air fails, so one push reports both.
+      - name: Lint with jarl
+        if: ${{ !cancelled() }}
+        uses: etiennebacher/setup-jarl@eabf7e572f2991d165059007531b9bbe2987e39c # v0.1.1
+        with:
+          version: ${{ inputs.jarl-version }}

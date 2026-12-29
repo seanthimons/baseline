@@ -393,11 +393,32 @@ print('Gitleaks permission pair and disabled comments checks passed')
 # writes (two spaces, `# frozen: vX.Y.Z`), so a refresh leaves the format intact.
 hook_text = Path('templates/config/.pre-commit-config.yaml').read_text()
 hook_config = yaml.safe_load(hook_text)
-assert [r['repo'] for r in hook_config['repos']] == ['https://github.com/gitleaks/gitleaks']
-assert re.fullmatch(r'[0-9a-f]{40}', hook_config['repos'][0]['rev'])
-assert re.search(r'rev: [0-9a-f]{40}\s+# (frozen: )?v\d+\.\d+\.\d+\n', hook_text)
-assert [h['id'] for h in hook_config['repos'][0]['hooks']] == ['gitleaks']
-print('Pre-commit gitleaks template checks passed')
+assert [r['repo'] for r in hook_config['repos']] == [
+    'https://github.com/gitleaks/gitleaks',
+    'https://github.com/posit-dev/air-pre-commit',
+    'https://github.com/etiennebacher/jarl-pre-commit',
+]
+assert [[h['id'] for h in r['hooks']] for r in hook_config['repos']] == [['gitleaks'], ['air-format'], ['jarl-check']]
+frozen = dict(re.findall(r'repo: https://github.com/[^/]+/([\w-]+)\n\s+rev: [0-9a-f]{40}  # frozen: v?(\d+\.\d+\.\d+)\n', hook_text))
+assert set(frozen) == {'gitleaks', 'air-pre-commit', 'jarl-pre-commit'}, frozen
+print('Pre-commit template checks passed')
+
+# r-format-lint: read-only, bounded, pinned; its tool versions match the pre-commit hooks so CI and
+# local commits agree. The caller job name is part of the required check name.
+fmt = yaml.safe_load(Path('.github/workflows/r-format-lint.yaml').read_text())
+assert fmt['permissions'] == {'contents': 'read'}
+fmt_job = fmt['jobs']['format-lint']
+assert fmt_job['name'] == 'air + jarl' and fmt_job['timeout-minutes'] == 5 and 'permissions' not in fmt_job
+assert all('${{' not in s.get('run', '') for s in fmt_job['steps'])
+assert all(re.search(r'@[0-9a-f]{40}$', s['uses']) for s in fmt_job['steps'] if 'uses' in s)
+fmt_inputs = fmt[True]['workflow_call']['inputs']
+assert fmt_inputs['air-version']['default'] == frozen['air-pre-commit']
+assert fmt_inputs['jarl-version']['default'] == frozen['jarl-pre-commit']
+fmt_stub = yaml.safe_load(Path('templates/workflows/r-format-lint.yaml').read_text())
+assert fmt_stub['name'] == 'R format and lint' and fmt_stub['jobs']['format-lint']['name'] == 'R format and lint'
+assert fmt_stub['permissions'] == {'contents': 'read'}
+assert 'paths' not in (fmt_stub[True]['pull_request'] or {})
+print('r-format-lint checks passed')
 
 # Release propagation: notify-downstream sends one dispatch per repo; track-release-pr rewrites
 # pins to the upstream's latest release and never downgrades. Network calls are mocked.

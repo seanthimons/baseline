@@ -449,7 +449,7 @@ from `templates/workflows/` and pin by SHA. Details:
 | Project type | Adopt callers |
 |---|---|
 | Every repo | `gitleaks`, `commit-lint`, `lint-workflows`; opt in: `add-to-project` |
-| R package | + `r-cmd-check`; opt in: `test-coverage`, `pkgdown`, `build-package`, `release-r-package`, `rolling-prerelease`, `docs-check` |
-| R app with renv | + `r-renv-tests` (shinylive apps: copy `examples/shinylive-pages.yaml`) |
-| Quarto site | + `quarto-pages` |
+| R package | + `r-cmd-check`, `r-format-lint`; opt in: `test-coverage`, `pkgdown`, `build-package`, `release-r-package`, `rolling-prerelease`, `docs-check` |
+| R app with renv | + `r-renv-tests`, `r-format-lint` (shinylive apps: copy `examples/shinylive-pages.yaml`) |
+| Quarto site | + `quarto-pages`; opt in: `r-format-lint` if it has R code |
 | Other | hygiene set only |

@@ -31,7 +31,7 @@ jobs:
     with:
       upstream: seanthimons/baseline
       pin-type: workflow-sha
-      # Needs baseline newer than v2.3.0. Merges non-major bumps once required checks pass; read
+      # Needs baseline v2.4.0 or newer. Merges non-major bumps once required checks pass; read
       # the auto-merge preconditions in baseline's .github/workflows/README.md first.
       # auto-merge: true
     secrets:
